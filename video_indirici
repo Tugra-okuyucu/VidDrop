@@ -1,0 +1,186 @@
+import threading
+import os
+import customtkinter as ctk
+import yt_dlp
+from tkinter import filedialog
+
+class GelismisVideoIndirici(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+
+        self.title("Gelişmiş Video & MP3 İndirici")
+        self.geometry("600x650")
+        self.resizable(False, False)
+        
+        ctk.set_appearance_mode("Dark")
+        ctk.set_default_color_theme("blue")
+
+        # --- Üst Bölüm ---
+        self.top_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.top_frame.pack(pady=10, padx=20, fill="x")
+
+        self.title_label = ctk.CTkLabel(self.top_frame, text="Medya İndirici", font=("Arial", 24, "bold"))
+        self.title_label.pack(side="left")
+
+        self.theme_switch = ctk.CTkSwitch(self.top_frame, text="Açık Tema", command=self.tema_degistir)
+        self.theme_switch.pack(side="right")
+
+        # --- URL Giriş Bölümü ---
+        self.url_label = ctk.CTkLabel(self, text="İndirilecek Linkler (Her satıra bir link):", font=("Arial", 12))
+        self.url_label.pack(anchor="w", padx=20, pady=(10, 0))
+
+        self.url_textbox = ctk.CTkTextbox(self, height=100)
+        self.url_textbox.pack(padx=20, pady=5, fill="x")
+
+        # --- Klasör Seçme Bölümü ---
+        self.folder_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.folder_frame.pack(padx=20, pady=10, fill="x")
+
+        self.folder_label = ctk.CTkLabel(self.folder_frame, text="İndirme Konumu:", font=("Arial", 12))
+        self.folder_label.pack(side="left", padx=(0, 10))
+
+        self.download_path = os.getcwd() 
+        
+        self.path_entry = ctk.CTkEntry(self.folder_frame, width=300)
+        self.path_entry.insert(0, self.download_path)
+        self.path_entry.configure(state="disabled")
+        self.path_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
+
+        self.browse_btn = ctk.CTkButton(self.folder_frame, text="Klasör Seç", command=self.klasor_sec, width=100)
+        self.browse_btn.pack(side="right")
+
+        # --- İndirme Seçenekleri ---
+        self.options_frame = ctk.CTkFrame(self)
+        self.options_frame.pack(padx=20, pady=10, fill="x")
+
+        self.options_label = ctk.CTkLabel(self.options_frame, text="İndirme Seçenekleri", font=("Arial", 16, "bold"))
+        self.options_label.pack(pady=(10, 5))
+
+        self.format_var = ctk.StringVar(value="1080p")
+
+        self.radio_1080 = ctk.CTkRadioButton(self.options_frame, text="Video - 1080p (MP4)", variable=self.format_var, value="1080p")
+        self.radio_1080.pack(pady=5, anchor="w", padx=20)
+
+        self.radio_4k = ctk.CTkRadioButton(self.options_frame, text="Video - 4K (MP4)", variable=self.format_var, value="4K")
+        self.radio_4k.pack(pady=5, anchor="w", padx=20)
+
+        self.radio_mp3 = ctk.CTkRadioButton(self.options_frame, text="Sadece Ses - MP3", variable=self.format_var, value="MP3")
+        self.radio_mp3.pack(pady=(5, 15), anchor="w", padx=20)
+
+        # --- İndir Butonu ve Durum ---
+        self.download_btn = ctk.CTkButton(self, text="İndirmeyi Başlat", font=("Arial", 14, "bold"), height=40, command=self.indirmeyi_baslat)
+        self.download_btn.pack(pady=10)
+
+        self.status_label = ctk.CTkLabel(self, text="Bekleniyor...", font=("Arial", 12))
+        self.status_label.pack(pady=5)
+
+    def tema_degistir(self):
+        is_light = self.theme_switch.get() == 1
+        ctk.set_appearance_mode("Light" if is_light else "Dark")
+        self.theme_switch.configure(text="Koyu Tema" if is_light else "Açık Tema")
+
+    def klasor_sec(self):
+        secilen_klasor = filedialog.askdirectory(title="İndirme Konumunu Seçin")
+        if secilen_klasor:
+            self.download_path = secilen_klasor
+            self.path_entry.configure(state="normal")
+            self.path_entry.delete(0, "end")
+            self.path_entry.insert(0, self.download_path)
+            self.path_entry.configure(state="disabled")
+
+    def indirmeyi_baslat(self):
+        urls_text = self.url_textbox.get("1.0", "end-1c")
+        url_list = [url.strip() for url in urls_text.split('\n') if url.strip()]
+
+        if not url_list:
+            self.status_label.configure(text="Lütfen en az bir link girin!", text_color="red")
+            return
+
+        self.status_label.configure(text="İşlem başlatılıyor, lütfen bekleyin...", text_color="orange")
+        self.download_btn.configure(state="disabled")
+
+        threading.Thread(target=self.indirme_islemi, args=(url_list, self.format_var.get(), self.download_path), daemon=True).start()
+
+    def indirme_islemi(self, urls, secim, kayit_yolu):
+        ydl_opts = {
+            'outtmpl': os.path.join(kayit_yolu, '%(title)s.%(ext)s'),
+            'ignoreerrors': True,
+            'extractor_args': {'youtube': ['player_client=android']},
+        }
+
+        if secim == "1080p":
+            ydl_opts.update({
+                'format': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+                'merge_output_format': 'mp4'
+            })
+        elif secim == "4K":
+            ydl_opts.update({
+                'format': 'bestvideo[height<=2160][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+                'merge_output_format': 'mp4'
+            })
+        elif secim == "MP3":
+            ydl_opts.update({
+                'format': 'bestaudio/best',
+                'postprocessors': [{
+                    'key': 'FFmpegExtractAudio',
+                    'preferredcodec': 'mp3',
+                    'preferredquality': '192',
+                }]
+            })
+
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                hata_kodu = ydl.download(urls)
+            
+            if hata_kodu == 0:
+                self.status_label.configure(text=f"İndirme Başarıyla Tamamlandı! ({secim})", text_color="green")
+            else:
+                self.status_label.configure(text="İndirme esnasında bir hata oluştu!", text_color="red")
+                
+        except Exception as e:
+            self.status_label.configure(text="Beklenmeyen Hata Oluştu!", text_color="red")
+            print(e)
+        finally:
+            self.download_btn.configure(state="normal")
+
+if __name__ == "__main__":
+    app = GelismisVideoIndirici()
+    app.mainloop()
+# -*- mode: python ; coding: utf-8 -*-
+
+
+a = Analysis(
+    ['video_indirici.py'],
+    pathex=[],
+    binaries=[],
+    datas=[],
+    hiddenimports=[],
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+    optimize=0,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name='video_indirici',
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    runtime_tmpdir=None,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+)
